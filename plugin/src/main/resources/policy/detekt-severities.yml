@@ -1,12 +1,27 @@
-# compose-doctor error tier for the general detekt rules. Applied unless detekt level = as-is.
+# compose-doctor severity tiers. Applied unless detekt level = as-is.
+comments:
+  severity: warning
+complexity:
+  severity: warning
 potential-bugs:
   severity: error
 coroutines:
+  severity: warning
   SleepInsteadOfDelay:
     severity: error
 exceptions:
+  severity: warning
   SwallowedException:
     severity: error
 empty-blocks:
+  severity: warning
   EmptyCatchBlock:
     severity: error
+naming:
+  severity: warning
+performance:
+  severity: warning
+standard-library:
+  severity: warning
+style:
+  severity: warning

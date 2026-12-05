@@ -57,13 +57,13 @@ git clone git@github.com:rotemmiz/compose-doctor.git && cd compose-doctor
 > the report, fix a rule, and watch the score move.
 
 ```
-compose-doctor — health score: 72/100  [NEEDS_WORK]
+compose-doctor — health score: 74/100  [NEEDS_WORK]
   unique error rules:   9
-  unique warning rules: 19
-  total findings:       34
+  unique warning rules: 17
+  total findings:       32
 
   by dimension:
-    ARCHITECTURE       82/100
+    ARCHITECTURE       84/100
     STATE_CORRECTNESS  94/100
     ...
 ```
@@ -73,9 +73,9 @@ Outputs:
 
   ```json
   {
-    "schemaVersion": 1, "status": "ok", "score": 72, "label": "NEEDS_WORK",
-    "uniqueErrorRules": 9, "uniqueWarningRules": 19, "totalFindings": 34,
-    "dimensions": { "ARCHITECTURE": 82, "PERFORMANCE": 96, "STATE_CORRECTNESS": 94 },
+    "schemaVersion": 1, "status": "ok", "score": 74, "label": "NEEDS_WORK",
+    "uniqueErrorRules": 9, "uniqueWarningRules": 17, "totalFindings": 32,
+    "dimensions": { "ARCHITECTURE": 84, "PERFORMANCE": 96, "STATE_CORRECTNESS": 94 },
     "byRule": [
       { "ruleId": "CompositionLocalAllowlist", "severity": "ERROR", "count": 1,
         "scoreImpactIfCleared": 1.5, "fixHint": "Avoid this CompositionLocal or add it to the allowlist." }
@@ -113,6 +113,17 @@ Then `./gradlew composeDoctor`. The plugin applies detekt, attaches the compose-
 >
 > **JDK:** CI tests this checkout on **JDK 17 and 21**. Version `0.2.0` requires
 > JDK 21. Set `org.gradle.java.home` to select a supported JDK if your default is newer.
+
+### Migrating to 1.x
+
+This development branch uses detekt `2.0.0-alpha.7` with Compose Rules `0.6.10`. Automatic detekt
+setup requires Gradle 8.14 or later and, for Android modules, AGP 8.8.2 or later. Projects that apply
+detekt directly should switch to `dev.detekt` and migrate custom rules, Gradle configuration, and
+baselines using the [detekt migration guide](https://detekt.dev/changelog-2.0.0/).
+
+Regenerate saved compose-doctor baselines with the same analyzer versions as the PR scan. The
+source-only playground moved from 72 to 74 because detekt 2 requires type resolution for
+`LongParameterList` and no longer flags the playground's `NestedBlockDepth` case.
 
 ## CI
 

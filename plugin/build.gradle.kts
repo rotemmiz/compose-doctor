@@ -8,6 +8,8 @@ plugins {
 dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.detekt.gradle.plugin)
+    // detekt's Gradle plugin references Kotlin source sets even in projects that do not apply KGP.
+    runtimeOnly(libs.detekt.kotlin.gradle.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(gradleTestKit())

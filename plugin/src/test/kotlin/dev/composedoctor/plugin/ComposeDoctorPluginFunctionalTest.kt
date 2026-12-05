@@ -163,11 +163,11 @@ class ComposeDoctorPluginFunctionalTest {
     }
 
     @Test
-    fun `uses the actual SARIF output configured on detekt`() {
+    fun `reads the configured detekt report and respects project severity overrides`() {
         File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
         File(projectDir, "build.gradle.kts").writeText(
             """
-            import io.gitlab.arturbosch.detekt.Detekt
+            import dev.detekt.gradle.Detekt
 
             plugins { id("dev.composedoctor") }
             repositories { mavenCentral() }
@@ -183,7 +183,17 @@ class ComposeDoctorPluginFunctionalTest {
         runner().build()
 
         assertTrue(File(projectDir, "build/custom/findings.sarif").isFile)
-        assertTrue(reportJson.readText().contains("\"EmptyFunctionBlock\""))
+        val findings = ScoreModel.readBaseline(reportJson).findings
+        assertEquals("WARNING", findings.single { it.ruleId == "EmptyFunctionBlock" }.severity)
+
+        val config = File(projectDir, "config/detekt/detekt.yml")
+        config.parentFile.mkdirs()
+        config.writeText("empty-blocks:\n  EmptyFunctionBlock:\n    severity: error\n")
+
+        runner().build()
+
+        val overriddenFindings = ScoreModel.readBaseline(reportJson).findings
+        assertEquals("ERROR", overriddenFindings.single { it.ruleId == "EmptyFunctionBlock" }.severity)
     }
 
     @Test

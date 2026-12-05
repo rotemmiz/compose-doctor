@@ -39,12 +39,12 @@ jobs:
       - name: Verify the playground report and regression gate
         run: |
           report=playground/build/reports/compose-doctor/score.json
-          jq -e '.schemaVersion == 1 and .score == 72 and .totalFindings == 34 and
-            (.findings | length == 34) and (has("regression") | not)' "$report"
+          jq -e '.schemaVersion == 1 and .score == 74 and .totalFindings == 32 and
+            (.findings | length == 32) and (has("regression") | not)' "$report"
           baseline=$(mktemp "$RUNNER_TEMP/compose-doctor-score.XXXXXX")
           cp "$report" "$baseline"
           ./gradlew -p playground composeDoctor --baseline-report "$baseline"
-          jq -e '.score == 72 and .regression.baselineScore == 72 and
+          jq -e '.score == 74 and .regression.baselineScore == 74 and
             .regression.introducedFindings == []' "$report"
 
       - name: Upload compose-doctor reports

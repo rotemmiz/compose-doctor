@@ -28,7 +28,7 @@ What the tool emits and the role each artifact plays:
 
 ### score.json (schemaVersion 1)
 
-Real excerpt from the playground's first run (trimmed):
+Trimmed excerpt from the playground's first run with compose-doctor 0.3.0:
 
 ```json
 {

@@ -20,23 +20,23 @@ From the repo root:
 Expected:
 
 ```
-compose-doctor — health score: 72/100  [NEEDS_WORK]
+compose-doctor — health score: 74/100  [NEEDS_WORK]
   unique error rules:   9
-  unique warning rules: 19
-  total findings:       34
+  unique warning rules: 17
+  total findings:       32
 
   by dimension:
     ACCESSIBILITY      100/100
-    ARCHITECTURE       82/100
+    ARCHITECTURE       84/100
     PERFORMANCE        96/100
     SECURITY           100/100
     STATE_CORRECTNESS  94/100
 ```
 
-> Score = `100 − errorRules×1.5 − warningRules×0.75` → `100 − 9×1.5 − 19×0.75 = 72.25 → 72`.
-> Genuine bugs (e.g. `RememberMissing`, `MutableStateParam`) count as **errors** (−1.5); design and
-> naming issues count as **warnings** (−0.75). Security/Accessibility are 100 because those come
-> from android-lint, which isn't wired in yet. See [RULES.md](RULES.md) for the policy.
+> Score = `100 − errorRules×1.5 − warningRules×0.75` → `100 − 9×1.5 − 17×0.75 = 73.75 → 74`.
+> State bugs such as `RememberMissing` count as **errors** (−1.5). Design and naming issues count as
+> **warnings** (−0.75). The playground leaves Android Lint off, so Security and Accessibility each
+> score 100. See [RULES.md](RULES.md) for the policy.
 
 ## 2. Read the machine report
 
@@ -64,18 +64,18 @@ See [AGENT-HARNESS.md](AGENT-HARNESS.md) for the full schema.
 
 ## 3. What's wrong, and where
 
-~20 **Compose** rules + ~8 genuine-bug **detekt** rules fire (28 unique rules, 34 findings). Under
+**Compose Rules** and **detekt** report 26 unique rules across 32 findings. Under
 compose-doctor's curated policy ([RULES.md](RULES.md)) the pure-style detekt rules (MagicNumber,
 WildcardImport, naming, …) are disabled, so what remains is Compose health + real bugs. By file:
 
 | File | Error tier (−1.5) | Warning tier (−0.75) |
 |---|---|---|
-| `ui/FeedScreen.kt` | ViewModelInjection, LambdaParameterInRestartableEffect | ComposableNaming, ModifierMissing, UnstableCollections, MutableParams, LongParameterList, LambdaParameterEventTrailing |
+| `ui/FeedScreen.kt` | ViewModelInjection, LambdaParameterInRestartableEffect | ComposableNaming, ModifierMissing, UnstableCollections, MutableParams, LambdaParameterEventTrailing |
 | `ui/components/Cards.kt` | MultipleEmitters, ContentEmitterReturningValues | ModifierNaming, ModifierWithoutDefault, ComposableParamOrder, ModifierReused, ModifierNotUsedAtRoot |
 | `ui/state/Editors.kt` | MutableStateParam, RememberMissing, MutableStateAutoboxing | — |
 | `ui/theme/Locals.kt` | CompositionLocalAllowlist | CompositionLocalNaming |
 | `ui/Previews.kt` | — | PreviewPublic |
-| `data/FeedRepository.kt` | SwallowedException | TooGenericExceptionCaught, TooGenericExceptionThrown, ThrowingExceptionsWithoutMessageOrCause, ComplexCondition, NestedBlockDepth, EmptyFunctionBlock |
+| `data/FeedRepository.kt` | SwallowedException | TooGenericExceptionCaught, TooGenericExceptionThrown, ThrowingExceptionsWithoutMessageOrCause, ComplexCondition, EmptyFunctionBlock |
 
 Each composable is annotated with the rule it is meant to trip (search for `// ISSUE`).
 
@@ -102,16 +102,16 @@ val checked = remember { mutableStateOf(false) }
 Expected:
 
 ```
-compose-doctor — health score: 74/100  [NEEDS_WORK]
+compose-doctor — health score: 75/100  [GREAT]
   unique error rules:   8
-  Δ vs previous run:        +2  (cleared 1, new 0)
+  Δ vs previous run:        +1  (cleared 1, new 0)
 ```
 
-The score jumps **+2**, not +1, because `RememberMissing` is an *error* (−1.5). Fixing a warning-tier
-rule moves it +1 (rounded). `score.json`:
+Clearing `RememberMissing` adds 1.5 before rounding. The displayed score rises from **74 to 75**.
+`score.json` records the change:
 
 ```json
-"delta": { "vs": "previous run", "score": 2, "newRules": [], "fixedRules": ["RememberMissing"] }
+"delta": { "vs": "previous run", "score": 1, "newRules": [], "fixedRules": ["RememberMissing"] }
 ```
 
 Try a rule with multiple instances (e.g. `ComposableNaming`, which fires twice): fixing only one
@@ -124,7 +124,7 @@ occurrence leaves the rule — and the score — unchanged until you clear them 
 composeDoctor { failBelow.set(80) }
 ```
 
-`./gradlew -p playground composeDoctor` now exits non-zero (72 < 80) and `score.json` shows
+`./gradlew -p playground composeDoctor` now exits non-zero and `score.json` shows
 `"status": "below_gate"`. Fix findings until the score clears the bar.
 
 ## 6. Try the agent loop

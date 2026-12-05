@@ -38,41 +38,45 @@ object SarifReader {
             require(!androidLint || (engine == "Android Lint" && results != null)) {
                 "Expected an Android Lint SARIF run with results: $file"
             }
-            val rules = if (androidLint) lintRules(driver) else emptyMap()
+            val rules = if (androidLint || engine == "detekt") readRules(driver, androidLint) else emptyMap()
             results.orEmpty().mapNotNull { parseResult(it.jsonObject, engine, rules) }
         }
     }
 
-    private data class LintRule(val dimension: Dimension?, val defaultLevel: String?)
+    private data class SarifRule(val dimension: Dimension?, val defaultLevel: String?)
 
-    private fun lintRules(driver: JsonObject?): Map<String, LintRule> = buildMap {
+    private fun readRules(driver: JsonObject?, androidLint: Boolean): Map<String, SarifRule> = buildMap {
         for (entry in driver?.get("rules")?.jsonArray.orEmpty()) {
             val rule = entry.jsonObject
             val id = rule["id"]?.jsonPrimitive?.contentOrNull ?: continue
-            val tags = rule["properties"]?.jsonObject?.get("tags")?.jsonArray.orEmpty()
-            val dimension = tags.firstNotNullOfOrNull { tag ->
-                when (tag.jsonPrimitive.contentOrNull) {
-                    "Accessibility" -> Dimension.ACCESSIBILITY
-                    "Security" -> Dimension.SECURITY
-                    "Performance" -> Dimension.PERFORMANCE
-                    "Correctness" -> Dimension.STATE_CORRECTNESS
-                    else -> null
-                }
-            }
+            val dimension = if (androidLint) lintDimension(rule) else null
             val defaultLevel = rule["defaultConfiguration"]?.jsonObject?.get("level")?.jsonPrimitive?.contentOrNull
-            put(id, LintRule(dimension, defaultLevel))
+            put(id, SarifRule(dimension, defaultLevel))
         }
     }
 
-    private fun parseResult(result: JsonObject, engine: String, lintRules: Map<String, LintRule>): Finding? {
+    private fun lintDimension(rule: JsonObject): Dimension? {
+        val tags = rule["properties"]?.jsonObject?.get("tags")?.jsonArray.orEmpty()
+        return tags.firstNotNullOfOrNull { tag ->
+            when (tag.jsonPrimitive.contentOrNull) {
+                "Accessibility" -> Dimension.ACCESSIBILITY
+                "Security" -> Dimension.SECURITY
+                "Performance" -> Dimension.PERFORMANCE
+                "Correctness" -> Dimension.STATE_CORRECTNESS
+                else -> null
+            }
+        }
+    }
+
+    private fun parseResult(result: JsonObject, engine: String, rules: Map<String, SarifRule>): Finding? {
         // SARIF rule IDs are namespaced, e.g. "detekt.potential-bugs.UnsafeCast". The RuleMap and
         // the report key on the bare rule name; the rule set drives the dimension fallback.
         val fullRuleId = result["ruleId"]?.jsonPrimitive?.contentOrNull ?: return null
         val parts = fullRuleId.split('.')
         val ruleId = parts.last()
         val ruleSet = parts.getOrNull(parts.size - 2)
-        val lintRule = lintRules[fullRuleId]
-        val level = result["level"]?.jsonPrimitive?.contentOrNull ?: lintRule?.defaultLevel
+        val rule = rules[fullRuleId]
+        val level = result["level"]?.jsonPrimitive?.contentOrNull ?: rule?.defaultLevel
         val severity = when (level) {
             "error" -> Severity.ERROR
             "warning" -> Severity.WARNING
@@ -88,7 +92,7 @@ object SarifReader {
 
         return Finding(
             ruleId = ruleId,
-            dimension = lintRule?.dimension ?: RuleMap.dimensionFor(ruleId, ruleSet),
+            dimension = rule?.dimension ?: RuleMap.dimensionFor(ruleId, ruleSet),
             severity = severity,
             filePath = uri,
             line = line,

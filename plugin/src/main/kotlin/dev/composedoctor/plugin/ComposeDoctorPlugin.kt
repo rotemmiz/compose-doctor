@@ -1,7 +1,7 @@
 package dev.composedoctor.plugin
 
-import io.gitlab.arturbosch.detekt.Detekt
-import io.gitlab.arturbosch.detekt.extensions.DetektExtension
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 
@@ -58,7 +58,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
         target: Project,
         composeDoctor: org.gradle.api.tasks.TaskProvider<ComposeDoctorTask>,
     ) {
-        target.pluginManager.apply("io.gitlab.arturbosch.detekt")
+        target.pluginManager.apply("dev.detekt")
         target.dependencies.add(
             "detektPlugins",
             "io.nlopez.compose.rules:detekt:$COMPOSE_RULES_VERSION",
@@ -66,7 +66,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
 
         val ext = target.extensions.getByType(ComposeDoctorExtension::class.java)
         target.extensions.configure(DetektExtension::class.java) { d ->
-            d.buildUponDefaultConfig = true
+            d.buildUponDefaultConfig.set(true)
             // Respect the project's own detekt config (config/detekt/detekt.yml, anything set on the
             // detekt {} extension, or composeDoctor.configFile) and layer our bundled policy UNDER
             // it — detekt merges later files over earlier, so the project's config wins.
@@ -85,7 +85,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
         detektTasks.configureEach { t ->
             t.reports.sarif.required.set(true)
             // Report findings instead of failing the analysis task, so we can score them.
-            t.ignoreFailures = true
+            t.ignoreFailures.set(true)
         }
 
         val defaultReport = target.layout.buildDirectory.file("reports/detekt/detekt.sarif")
@@ -106,7 +106,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
     }
 
     companion object {
-        const val COMPOSE_RULES_VERSION = "0.4.23"
-        const val DETEKT_VERSION = "1.23.8"
+        const val COMPOSE_RULES_VERSION = "0.6.10"
+        const val DETEKT_VERSION = "2.0.0-alpha.7"
     }
 }
