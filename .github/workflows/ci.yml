@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-matrix:
+    name: build (${{ matrix.java }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -87,3 +88,16 @@ jobs:
             .findings[0].ruleId == "ContentDescription" and
             .findings[0].dimension == "ACCESSIBILITY" and .findings[0].severity == "WARNING"' \
             "$fixture/build/reports/compose-doctor/score.json"
+
+  build:
+    if: always()
+    needs: [build-matrix, android-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the JDK matrix and Android Lint checks
+        env:
+          MATRIX_RESULT: ${{ needs.build-matrix.result }}
+          LINT_RESULT: ${{ needs.android-lint.result }}
+        run: |
+          test "$MATRIX_RESULT" = success
+          test "$LINT_RESULT" = success

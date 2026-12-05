@@ -14,7 +14,7 @@ Your agent writes Compose; this scores it. compose-doctor runs [detekt](https://
 into a single **0–100 health score**, a structured report an agent can fix against, and a CI/PR gate.
 
 > ✅ **Published.** The plugin is live on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.composedoctor)
-> as `dev.composedoctor` — apply it with `plugins { id("dev.composedoctor") version "0.2.0" }`
+> as `dev.composedoctor` — apply it with `plugins { id("dev.composedoctor") version "0.3.0" }`
 > (see [Use it in your project](#use-it-in-your-project)).
 
 ## Why
@@ -92,7 +92,7 @@ apply it by id and pin the version (pinning keeps scores comparable across runs)
 ```kotlin
 // build.gradle.kts of a module with Compose source
 plugins {
-    id("dev.composedoctor") version "0.2.0"
+    id("dev.composedoctor") version "0.3.0"
 }
 
 composeDoctor {
@@ -111,7 +111,7 @@ Then `./gradlew composeDoctor`. The plugin applies detekt, attaches the compose-
 > **Repositories:** your build needs `gradlePluginPortal()`, `mavenCentral()`, and `google()`
 > available — the plugin pulls detekt and the `io.nlopez.compose.rules` ruleset from them.
 >
-> **JDK:** CI tests this checkout on **JDK 17 and 21**. The published `0.2.0` release requires
+> **JDK:** CI tests this checkout on **JDK 17 and 21**. Version `0.2.0` requires
 > JDK 21. Set `org.gradle.java.home` to select a supported JDK if your default is newer.
 
 ## CI
