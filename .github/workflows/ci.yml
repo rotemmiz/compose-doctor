@@ -11,13 +11,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: [17, 21]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            17
+            ${{ matrix.java }}
 
       - uses: gradle/actions/setup-gradle@v6
 
@@ -42,7 +47,7 @@ jobs:
             .regression.introducedFindings == []' "$report"
 
       - name: Upload compose-doctor reports
-        if: always()
+        if: always() && matrix.java == 21
         uses: actions/upload-artifact@v7
         with:
           name: compose-doctor-reports
@@ -59,7 +64,9 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: |
+            17
+            21
 
       - uses: gradle/actions/setup-gradle@v6
         with:

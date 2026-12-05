@@ -111,9 +111,8 @@ Then `./gradlew composeDoctor`. The plugin applies detekt, attaches the compose-
 > **Repositories:** your build needs `gradlePluginPortal()`, `mavenCentral()`, and `google()`
 > available — the plugin pulls detekt and the `io.nlopez.compose.rules` ruleset from them.
 >
-> **JDK:** run Gradle on **JDK 17–21**. detekt (1.23.x) can't analyze under a JDK newer than 22, so
-> a daemon on JDK 22+ fails the `:detekt` task — pin Gradle's JVM (`org.gradle.java.home`) if your
-> default JDK is newer.
+> **JDK:** CI tests this checkout on **JDK 17 and 21**. The published `0.2.0` release requires
+> JDK 21. Set `org.gradle.java.home` to select a supported JDK if your default is newer.
 
 ## CI
 

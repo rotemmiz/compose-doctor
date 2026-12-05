@@ -40,7 +40,7 @@ tasks.test {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(17)
 }
 
 // Add license + developer metadata to the published POM (plugin-publish generates the rest).
