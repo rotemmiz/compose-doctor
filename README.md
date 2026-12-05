@@ -125,6 +125,10 @@ Regenerate saved compose-doctor baselines with the same analyzer versions as the
 source-only playground moved from 72 to 74 because detekt 2 requires type resolution for
 `LongParameterList` and no longer flags the playground's `NestedBlockDepth` case.
 
+The 1.x GitHub Actions integration uses the Node.js 24 runner and CodeQL Action v4. On GitHub
+Enterprise Server, verify that both are available before upgrading. CodeQL Action v4 ships with
+[GitHub Enterprise Server 3.20 and later](https://github.blog/changelog/2025-10-28-upcoming-deprecation-of-codeql-action-v3/).
+
 ## CI
 
 A reusable workflow posts the score on every PR, uploads SARIF for code-scanning annotations, and
