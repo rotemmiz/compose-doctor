@@ -1,9 +1,13 @@
 package dev.composedoctor.plugin
 
-import io.gitlab.arturbosch.detekt.Detekt
-import io.gitlab.arturbosch.detekt.extensions.DetektExtension
+import com.android.build.api.variant.AndroidComponentsExtension
+import dev.detekt.gradle.Detekt
+import dev.detekt.gradle.extensions.DetektExtension
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.TaskProvider
 
 /**
  * Registers the `composeDoctor` task and, by default, wires up detekt + compose-rules so the
@@ -47,18 +51,22 @@ class ComposeDoctorPlugin : Plugin<Project> {
             t.composeLevel.set(ext.compose)
         }
 
+        target.pluginManager.withPlugin("com.android.base") {
+            applyDetektBeforeAndroidVariants(target, ext.autoConfigureDetekt)
+        }
         target.afterEvaluate {
-            if (ext.autoConfigureDetekt.get()) {
-                configureDetekt(target, task)
+            // Run after the other plugins' afterEvaluate callbacks, regardless of plugin order.
+            target.afterEvaluate {
+                if (ext.autoConfigureDetekt.get()) configureDetekt(target, task)
             }
         }
     }
 
     private fun configureDetekt(
         target: Project,
-        composeDoctor: org.gradle.api.tasks.TaskProvider<ComposeDoctorTask>,
+        composeDoctor: TaskProvider<ComposeDoctorTask>,
     ) {
-        target.pluginManager.apply("io.gitlab.arturbosch.detekt")
+        target.pluginManager.apply("dev.detekt")
         target.dependencies.add(
             "detektPlugins",
             "io.nlopez.compose.rules:detekt:$COMPOSE_RULES_VERSION",
@@ -66,7 +74,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
 
         val ext = target.extensions.getByType(ComposeDoctorExtension::class.java)
         target.extensions.configure(DetektExtension::class.java) { d ->
-            d.buildUponDefaultConfig = true
+            d.buildUponDefaultConfig.set(true)
             // Respect the project's own detekt config (config/detekt/detekt.yml, anything set on the
             // detekt {} extension, or composeDoctor.configFile) and layer our bundled policy UNDER
             // it — detekt merges later files over earlier, so the project's config wins.
@@ -82,18 +90,30 @@ class ComposeDoctorPlugin : Plugin<Project> {
         }
 
         val detektTasks = target.tasks.withType(Detekt::class.java)
-        detektTasks.configureEach { t ->
+        val taskNames = detektTasks.names
+        val taskName = ext.detektTaskName.orNull
+            ?: listOf("detektDebug", "detektMain", "detekt").first { it in taskNames }
+        if (taskName !in taskNames) {
+            throw GradleException(
+                "composeDoctor in ${target.path} cannot find detekt analysis task '$taskName'. " +
+                    "Set composeDoctor.detektTaskName to one of: ${taskNames.joinToString()}.",
+            )
+        }
+        val selectedDetekt = detektTasks.named(taskName)
+        selectedDetekt.configure { t ->
             t.reports.sarif.required.set(true)
             // Report findings instead of failing the analysis task, so we can score them.
-            t.ignoreFailures = true
+            t.ignoreFailures.set(true)
         }
 
-        val defaultReport = target.layout.buildDirectory.file("reports/detekt/detekt.sarif")
-        val mainReport = target.tasks.named("detekt", Detekt::class.java)
-            .map { (it.reports.sarif.outputLocation.orNull ?: defaultReport.get()).asFile }
+        val hasSources = selectedDetekt.map { !it.source.isEmpty }
+        val report = selectedDetekt.map { it.reports.sarif.outputLocation.get().asFile }
         composeDoctor.configure { t ->
-            t.dependsOn(detektTasks)
-            t.sarifReports.from(mainReport)
+            t.dependsOn(selectedDetekt)
+            t.detektHasSources.set(hasSources)
+            t.sarifReports.from(hasSources.zip(report) { hasInput, file ->
+                if (hasInput) listOf(file) else emptyList()
+            })
         }
     }
 
@@ -106,7 +126,15 @@ class ComposeDoctorPlugin : Plugin<Project> {
     }
 
     companion object {
-        const val COMPOSE_RULES_VERSION = "0.4.23"
-        const val DETEKT_VERSION = "1.23.8"
+        const val COMPOSE_RULES_VERSION = "0.6.10"
+        const val DETEKT_VERSION = "2.0.0-alpha.7"
+    }
+}
+
+// Keep AGP types out of the plugin class Gradle decorates in projects that don't apply AGP.
+private fun applyDetektBeforeAndroidVariants(target: Project, enabled: Provider<Boolean>) {
+    // The build script has set autoConfigureDetekt by this point, and AGP has yet to create variants.
+    target.extensions.getByType(AndroidComponentsExtension::class.java).finalizeDsl { _ ->
+        if (enabled.get()) target.pluginManager.apply("dev.detekt")
     }
 }

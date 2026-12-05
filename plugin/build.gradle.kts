@@ -5,12 +5,25 @@ plugins {
     `java-gradle-plugin`
 }
 
+// Share Kotlin's plugin classloader for JVM fixtures while keeping source-only fixtures independent.
+val kotlinTestKitClasspath = configurations.resolvable("kotlinTestKitClasspath") {
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(GradlePluginApiVersion.GRADLE_PLUGIN_API_VERSION_ATTRIBUTE, objects.named(gradle.gradleVersion))
+        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 17)
+    }
+}
+
 dependencies {
+    compileOnly(libs.android.gradle.api)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.detekt.gradle.plugin)
+    // detekt's Gradle plugin references Kotlin source sets even in projects that do not apply KGP.
+    runtimeOnly(libs.detekt.kotlin.gradle.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     testImplementation(gradleTestKit())
+    add(kotlinTestKitClasspath.name, libs.kotlin.gradle.plugin)
 }
 
 gradlePlugin {
@@ -37,6 +50,10 @@ gradlePlugin {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.files(kotlinTestKitClasspath)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-DcomposeDoctor.test.kotlinClasspath=${kotlinTestKitClasspath.get().asPath}")
+    })
 }
 
 kotlin {

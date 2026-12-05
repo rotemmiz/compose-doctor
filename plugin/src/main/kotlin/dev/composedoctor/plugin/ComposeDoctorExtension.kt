@@ -13,6 +13,9 @@ abstract class ComposeDoctorExtension {
      */
     abstract val autoConfigureDetekt: Property<Boolean>
 
+    /** Override the detekt analysis task used for this module, for example `detektDemoDebug`. */
+    abstract val detektTaskName: Property<String>
+
     /** How much the general detekt rules contribute to the score. Default: ERRORS_AND_WARNINGS. */
     abstract val detekt: Property<EngineLevel>
 

@@ -1,5 +1,6 @@
-# compose-doctor error tier for the Compose rules. Applied unless compose level = as-is.
+# compose-doctor severity tiers for the Compose rules. Applied unless compose level = as-is.
 Compose:
+  severity: warning
   RememberMissing:
     severity: error
   RememberContentMissing:

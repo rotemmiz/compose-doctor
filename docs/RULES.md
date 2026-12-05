@@ -7,8 +7,8 @@ reflects **Compose health + genuine bugs**, not formatting.
 
 | Engine | Rules available | Role |
 |---|---|---|
-| [compose-rules](https://mrmans0n.github.io/compose-rules/) (`Compose`) | 32 | The core — Compose anti-patterns. |
-| [detekt](https://detekt.dev/) defaults | 210 (128 active) | General Kotlin quality — we keep only the genuine-bug subset. |
+| [compose-rules](https://mrmans0n.github.io/compose-rules/) (`Compose`) | Upstream Compose ruleset | Compose anti-patterns. |
+| [detekt](https://detekt.dev/) | Upstream Kotlin rulesets | General Kotlin correctness and maintainability. |
 | [Android Lint](https://developer.android.com/studio/write/lint) | Depends on AGP and the project's `lint.xml` | Opt in with `androidLintReports`. |
 
 ## What's enabled
@@ -17,7 +17,7 @@ reflects **Compose health + genuine bugs**, not formatting.
 which compose-rules ships off by default). `Material2` and `PreviewNaming` stay off.
 
 **From detekt, only the bug/smell rule sets:** `potential-bugs`, `coroutines`, `performance`,
-`exceptions`, `complexity`, `empty-blocks`.
+`exceptions`, `complexity`, `empty-blocks`, `standard-library`.
 
 **Disabled** (pure style/formatting/convention — they'd dominate and dilute a Compose score):
 `style` (MagicNumber, WildcardImport, MaxLineLength, ForbiddenComment, …), `naming`, `comments`.

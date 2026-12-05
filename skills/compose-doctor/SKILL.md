@@ -30,11 +30,12 @@ existing codebase and to **verify** Compose you just wrote.
    ./gradlew composeDoctor          # whole project
    ./gradlew :feature:home:composeDoctor   # a single module, if applied there
    ```
-2. **Read the machine-readable report**, not the console:
+2. **Read the reports when the scan produces a score.**
    - `build/reports/compose-doctor/score.json` — `score`, `status` (`ok`/`below_gate`),
      per-`dimension` sub-scores, a **`byRule`** remediation plan, a **`delta`** vs the previous
      run, and the `findings` array (each with a stable `id`).
-   - `build/reports/detekt/detekt.sarif` — same findings in SARIF, with precise locations.
+   - `build/reports/detekt/` — SARIF for the selected task (`debug.sarif`, `main.sarif`, or
+     `detekt.sarif` by default).
 3. **Take `byRule[0]`.** It is pre-sorted by score-per-fix and carries `scoreImpactIfCleared`,
    `fixHint`, and `docsUrl`. The score counts *unique rule IDs*, not instances
    (`score = 100 − uniqueErrorRules×1.5 − uniqueWarningRules×0.75`), so **fix every instance of
@@ -84,8 +85,7 @@ inline annotations and posts the score on the PR).
 
 ## Notes
 
-- Findings come from compose-rules via detekt (PSI based) — they apply even when a module is not
-  fully type-resolved. A few rules are skipped without type resolution; running through the Gradle
-  plugin (which has the compiled classpath) gives the most complete results.
+- v1 uses type resolution with `detektDebug` on Android and `detektMain` on Kotlin JVM.
+  Plain `detekt` runs the rules that can work without type resolution.
 - compose-doctor does not auto-rewrite code: it gives you precise, structured findings; **you**
   apply the fix and re-run to confirm.

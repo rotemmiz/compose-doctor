@@ -35,11 +35,12 @@ Use it whenever you write, review, or fix Compose code (`@Composable` functions,
    ./gradlew composeDoctor                  # whole project
    ./gradlew :feature:home:composeDoctor    # a single module, if applied there
    ```
-2. **Read the machine-readable report**, not the console:
+2. **Read the reports when the scan produces a score.**
    - `build/reports/compose-doctor/score.json` — `score`, `status` (`ok`/`below_gate`), per-dimension
      sub-scores, a **`byRule`** remediation plan (pre-sorted by score-per-fix), a **`delta`** vs the
      previous run, and the `findings` array (each with a stable `id`).
-   - `build/reports/detekt/detekt.sarif` — same findings with precise locations.
+   - `build/reports/detekt/` — SARIF for the selected task (`debug.sarif`, `main.sarif`, or
+     `detekt.sarif` by default).
 3. **Take `byRule[0]`** (highest score-per-fix). The score counts *unique rule IDs*, not instances
    (`score = 100 − uniqueErrorRules×1.5 − uniqueWarningRules×0.75`), so **fix every instance of that
    one rule** — partial fixes score nothing.

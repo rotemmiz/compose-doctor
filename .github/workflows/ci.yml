@@ -39,12 +39,12 @@ jobs:
       - name: Verify the playground report and regression gate
         run: |
           report=playground/build/reports/compose-doctor/score.json
-          jq -e '.schemaVersion == 1 and .score == 72 and .totalFindings == 34 and
-            (.findings | length == 34) and (has("regression") | not)' "$report"
+          jq -e '.schemaVersion == 1 and .score == 74 and .totalFindings == 32 and
+            (.findings | length == 32) and (has("regression") | not)' "$report"
           baseline=$(mktemp "$RUNNER_TEMP/compose-doctor-score.XXXXXX")
           cp "$report" "$baseline"
           ./gradlew -p playground composeDoctor --baseline-report "$baseline"
-          jq -e '.score == 72 and .regression.baselineScore == 72 and
+          jq -e '.score == 74 and .regression.baselineScore == 74 and
             .regression.introducedFindings == []' "$report"
 
       - name: Upload compose-doctor reports
@@ -87,6 +87,17 @@ jobs:
           jq -e '.score == 99 and .totalFindings == 1 and
             .findings[0].ruleId == "ContentDescription" and
             .findings[0].dimension == "ACCESSIBILITY" and .findings[0].severity == "WARNING"' \
+            "$fixture/build/reports/compose-doctor/score.json"
+
+      - name: Verify detekt type resolution through the packaged plugin
+        run: |
+          repository="$RUNNER_TEMP/compose-doctor-maven"
+          version=$(sed -nE 's/^ *version = "([^"]+)".*/\1/p' build.gradle.kts)
+          fixture=plugin/src/test/fixtures/android-lint
+          gradle --configuration-cache -p "$fixture" -PcomposeDoctorTestRepository="$repository" \
+            -PcomposeDoctorTestVersion="$version" -PcomposeDoctorTestDetekt composeDoctor
+          test -s "$fixture/build/reports/detekt/debug.sarif"
+          jq -e '([.findings[].ruleId] | index("ContentDescription") and index("LongParameterList"))' \
             "$fixture/build/reports/compose-doctor/score.json"
 
   build:

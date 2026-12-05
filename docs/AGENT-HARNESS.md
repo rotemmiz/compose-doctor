@@ -21,38 +21,39 @@ What the tool emits and the role each artifact plays:
 | Artifact | Path | Role |
 |---|---|---|
 | **score.json** | `build/reports/compose-doctor/score.json` | Primary machine contract: plan + reward. |
-| **detekt.sarif** | `build/reports/detekt/detekt.sarif` | Precise locations; IDE / code-scanning interop. |
+| **Detekt SARIF** | `build/reports/detekt/{debug,main,detekt}.sarif` by default | Finding locations for the selected task. |
 | **last-run.json** | `.compose-doctor/last-run.json` | Snapshot used to compute the next run's delta. |
 | **history.jsonl** | `.compose-doctor/history.jsonl` | Append-only trend log. |
 | console | stdout | Humans only — the agent ignores it. |
 
 ### score.json (schemaVersion 1)
 
-Real excerpt from the playground's first run (trimmed):
+Excerpt from the v1 playground report.
 
 ```json
 {
   "schemaVersion": 1,
-  "rulesetVersion": "compose-rules 0.4.23 · detekt 1.23.8",
-  "status": "ok",                       // "ok" | "below_gate"
-  "score": 72,
-  "label": "NEEDS_WORK",                // 75+ GREAT · 50-74 NEEDS_WORK · <50 CRITICAL
+  "rulesetVersion": "compose-rules 0.6.10 · detekt 2.0.0-alpha.7",
+  "status": "ok",
+  "score": 74,
+  "label": "NEEDS_WORK",
   "uniqueErrorRules": 9,
-  "uniqueWarningRules": 19,
-  "totalFindings": 34,
-  "dimensions": { "ACCESSIBILITY": 100, "ARCHITECTURE": 82, "PERFORMANCE": 96,
+  "uniqueWarningRules": 17,
+  "totalFindings": 32,
+  "dimensions": { "ACCESSIBILITY": 100, "ARCHITECTURE": 84, "PERFORMANCE": 96,
                   "SECURITY": 100, "STATE_CORRECTNESS": 94 },
-  "delta": null,                        // null on the first run; see below
-  "byRule": [                           // the remediation plan, best score-per-fix first
+  "delta": null,
+  "byRule": [
     { "ruleId": "CompositionLocalAllowlist", "severity": "ERROR", "dimension": "ARCHITECTURE",
       "count": 1, "scoreImpactIfCleared": 1.5, "autoFixable": false, "docsUrl": null,
       "fixHint": "Avoid this CompositionLocal or add it to the allowlist." }
   ],
   "findings": [
-    { "id": "09e793e8a952", "ruleId": "NestedBlockDepth", "dimension": "ARCHITECTURE",
+    { "id": "767887d571bd", "ruleId": "ComplexCondition", "dimension": "ARCHITECTURE",
       "severity": "WARNING",
       "file": "src/main/kotlin/dev/composedoctor/playground/data/FeedRepository.kt",
-      "line": 24, "engine": "detekt", "message": "Function classify is nested too deeply." }
+      "line": 28, "engine": "detekt",
+      "message": "This condition is too complex (4). The defined maximum number of allowed conditions is set to '3'" }
   ]
 }
 ```
@@ -60,7 +61,7 @@ Real excerpt from the playground's first run (trimmed):
 From the next run, `delta` is populated, e.g. after fixing one rule:
 
 ```json
-"delta": { "vs": "previous run", "score": 2, "newRules": [], "fixedRules": ["RememberMissing"] }
+{ "delta": { "vs": "previous run", "score": 1, "newRules": [], "fixedRules": ["RememberMissing"] } }
 ```
 
 Why each field exists:
@@ -78,11 +79,15 @@ When `--baseline-report` is supplied, `regression` includes `baselineScore` and 
 `introducedFindings` list. The task writes the report and fails if that list is non-empty. This
 comparison uses the supplied report, while `delta` still describes the previous local run.
 
+Missing, invalid, or incomplete SARIF fails the task and clears `score.json`. A module with no
+detekt sources and no additional reports skips scoring and also clears `score.json`. Both cases
+preserve the previous run and history for the next completed analysis.
+
 ## The loop
 
 ```
 1. INVOKE     ./gradlew :module:composeDoctor
-2. READ       score.json (always); SARIF region only for the file being fixed
+2. READ       score.json when produced; SARIF region only for the file being fixed
 3. PLAN       take byRule[0] (highest score-per-fix), or the cheapest rule you know how to fix
 4. FIX        resolve EVERY instance of that ruleId (partial = zero reward)
 5. VERIFY     re-run composeDoctor AND :module:compileKotlin / test
@@ -148,6 +153,5 @@ Same contract, three drivers:
 Implemented: schemaVersion, status, byRule (with docsUrl/fixHint), finding fingerprints, delta vs
 previous run.
 
-Not yet: `delta.vs = "base branch"` in CI (compare PR head to base) · `autoFixable` is always
-`false` until ktlint-style autofix rules are mapped · android-lint findings (Security/Accessibility
-are mostly empty without it).
+`delta` tracks the previous local run. CI comparisons use `regression`. `autoFixable` is currently
+`false` for every rule. Supply Android Lint SARIF through `androidLintReports` to include lint findings.
