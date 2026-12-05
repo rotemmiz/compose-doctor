@@ -3,7 +3,7 @@
 # Usage:  scripts/set-version.sh 0.1.1
 #
 # build.gradle.kts is the conceptual source of truth; the manifests, init script, Gemini
-# extension, and the site snippet just mirror it. scripts/check-version.sh guards against drift.
+# extension, site snippet, and install examples mirror it. scripts/check-version.sh guards against drift.
 set -euo pipefail
 
 new="${1:-}"
@@ -24,6 +24,9 @@ sed_i -E 's/("version": *)"[^"]+"/\1"'"$new"'"/g'                        .claude
 sed_i -E 's/("version": *)"[^"]+"/\1"'"$new"'"/'                         gemini-extension.json
 sed_i -E 's/(dev\.composedoctor\.gradle\.plugin:)[0-9][^"]*/\1'"$new"'/' init/compose-doctor.init.gradle.kts
 sed_i -E 's/(version <span[^>]*>)"[^"]+"/\1"'"$new"'"/'                  site/index.html
+for file in README.md AGENTS.md skills/compose-doctor/SKILL.md; do
+  sed_i -E 's/(id\("dev\.composedoctor"\) version )"[^"]+"/\1"'"$new"'"/g' "$file"
+done
 
 echo "Set version to $new. Changed files:"
 git diff --name-only

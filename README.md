@@ -14,7 +14,7 @@ Your agent writes Compose; this scores it. compose-doctor runs [detekt](https://
 into a single **0–100 health score**, a structured report an agent can fix against, and a CI/PR gate.
 
 > ✅ **Published.** The plugin is live on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.composedoctor)
-> as `dev.composedoctor` — apply it with `plugins { id("dev.composedoctor") version "0.1.0" }`
+> as `dev.composedoctor` — apply it with `plugins { id("dev.composedoctor") version "0.2.0" }`
 > (see [Use it in your project](#use-it-in-your-project)).
 
 ## Why
@@ -92,7 +92,7 @@ apply it by id and pin the version (pinning keeps scores comparable across runs)
 ```kotlin
 // build.gradle.kts of a module with Compose source
 plugins {
-    id("dev.composedoctor") version "0.1.0"
+    id("dev.composedoctor") version "0.2.0"
 }
 
 composeDoctor {
