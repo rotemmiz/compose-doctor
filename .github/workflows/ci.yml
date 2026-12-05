@@ -65,6 +65,9 @@ jobs:
         with:
           gradle-version: '9.6.1'
 
+      - name: Validate the plugin from source on Gradle 9
+        run: gradle :plugin:validatePlugins
+
       - name: Verify Android Lint through the packaged plugin
         run: |
           repository="$RUNNER_TEMP/compose-doctor-maven"

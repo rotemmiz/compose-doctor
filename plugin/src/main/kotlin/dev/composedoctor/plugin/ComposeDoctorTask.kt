@@ -18,8 +18,10 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
+import org.gradle.work.DisableCachingByDefault
 
 /** Aggregates SARIF reports into a single Compose health score and machine-readable report. */
+@DisableCachingByDefault(because = "The report depends on the previous run and appends local history.")
 abstract class ComposeDoctorTask : DefaultTask() {
 
     @get:InputFiles
