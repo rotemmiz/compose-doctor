@@ -22,7 +22,7 @@ existing codebase and to **verify** Compose you just wrote.
      ```
      This resolves the plugin (`dev.composedoctor`) from the Gradle Plugin Portal. If resolution
      fails, fall back to applying the plugin to the target module's `build.gradle.kts`
-     (`plugins { id("dev.composedoctor") version "0.2.0" }`, or a composite `includeBuild` of a
+     (`plugins { id("dev.composedoctor") version "0.3.0" }`, or a composite `includeBuild` of a
      compose-doctor checkout — see the project README) and re-run.
 
 1. **Run it.**
