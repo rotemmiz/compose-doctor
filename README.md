@@ -121,9 +121,20 @@ setup requires Gradle 8.14 or later and, for Android modules, AGP 8.8.2 or later
 detekt directly should switch to `dev.detekt` and migrate custom rules, Gradle configuration, and
 baselines using the [detekt migration guide](https://detekt.dev/changelog-2.0.0/).
 
-Regenerate saved compose-doctor baselines with the same analyzer versions as the PR scan. The
-source-only playground moved from 72 to 74 because detekt 2 requires type resolution for
+Regenerate saved compose-doctor baselines with the same analyzer versions and detekt task as the PR
+scan. The source-only playground moved from 72 to 74 because detekt 2 requires type resolution for
 `LongParameterList` and no longer flags the playground's `NestedBlockDepth` case.
+
+Automatic analysis picks `detektDebug` for Android modules and `detektMain` for Kotlin JVM
+modules when those tasks are available. These tasks use type resolution and score production
+sources. Set `detektTaskName` to select a flavored variant such as `detektDemoDebug` or a different
+source set. The plugin falls back to plain `detekt` in source-only projects and when neither
+default task is available. Plain `detekt` scans the conventional main and test source directories
+without type resolution.
+
+Automatic analysis reads the selected task's own SARIF, such as `build/reports/detekt/debug.sarif`
+or `build/reports/detekt/main.sarif`. If your CI uploads SARIF, point its `sarif` input at that
+file. The plain `detekt` task still writes `build/reports/detekt/detekt.sarif` by default.
 
 Each configured SARIF report must contain a completed analysis run with an explicit `results`
 array. A valid empty array contributes zero findings. Missing or incomplete reports fail the task

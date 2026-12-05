@@ -8,6 +8,7 @@ import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -313,6 +314,86 @@ class ComposeDoctorPluginFunctionalTest {
 
         val overriddenFindings = ScoreModel.readBaseline(reportJson).findings
         assertEquals("ERROR", overriddenFindings.single { it.ruleId == "EmptyFunctionBlock" }.severity)
+    }
+
+    @Test
+    fun `scores JVM main sources with type resolution`() {
+        writeJvmProject()
+        writeLongParameterList()
+
+        val result = jvmRunner("--configuration-cache").build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":detektMain")?.outcome)
+        assertNull(result.task(":detekt"), result.output)
+        assertFalse(result.tasks.any { it.path.startsWith(":detektTest") }, result.output)
+        assertTrue(File(projectDir, "build/reports/detekt/main.sarif").isFile)
+        assertTrue(ScoreModel.readBaseline(reportJson).findings.any { it.ruleId == "LongParameterList" })
+        assertTrue(jvmRunner("--configuration-cache").build().output.contains("Reusing configuration cache."))
+    }
+
+    @Test
+    fun `allows overriding the detekt task`() {
+        writeJvmProject("detektTaskName.set(\"detekt\")")
+        writeLongParameterList()
+
+        val result = jvmRunner().build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":detekt")?.outcome)
+        assertNull(result.task(":detektMain"), result.output)
+        assertFalse(ScoreModel.readBaseline(reportJson).findings.any { it.ruleId == "LongParameterList" })
+    }
+
+    @Test
+    fun `skips a JVM module with no sources in its selected compilation`() {
+        writeJvmProject()
+        val testSource = File(projectDir, "src/test/kotlin/ExampleTest.kt")
+        testSource.parentFile.mkdirs()
+        testSource.writeText("fun exampleTest() {}\n")
+
+        val result = jvmRunner().build()
+
+        assertEquals(TaskOutcome.NO_SOURCE, result.task(":detektMain")?.outcome)
+        assertNull(result.task(":detektTest"), result.output)
+        assertTrue(result.output.contains("skipping :composeDoctor because detekt has no sources"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    @Test
+    fun `rejects an unknown detekt task override`() {
+        writeDetektProject("detektTaskName.set(\"detektStaging\")")
+
+        val result = runner().buildAndFail()
+
+        assertTrue(result.output.contains("cannot find detekt analysis task 'detektStaging'"), result.output)
+        assertTrue(result.output.contains("Set composeDoctor.detektTaskName to one of: detekt"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    private fun writeJvmProject(config: String = "") {
+        File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
+        File(projectDir, "build.gradle.kts").writeText(
+            """
+            plugins {
+                id("org.jetbrains.kotlin.jvm")
+                id("dev.composedoctor")
+            }
+            repositories { mavenCentral() }
+            composeDoctor { $config }
+            """.trimIndent(),
+        )
+    }
+
+    private fun jvmRunner(vararg arguments: String) = runner(*arguments).apply {
+        // Kotlin and detekt need to share the same API types in the injected plugin classpath.
+        val kotlinClasspath = System.getProperty("composeDoctor.test.kotlinClasspath")
+            .split(File.pathSeparator).map(::File)
+        withPluginClasspath(kotlinClasspath + pluginClasspath)
+    }
+
+    private fun writeLongParameterList() {
+        writeKotlinSource().writeText(
+            "fun sum(a: Int, b: Int, c: Int, d: Int, e: Int, f: Int, g: Int) = a + b + c + d + e + f + g\n",
+        )
     }
 
     private fun writeDetektProject(config: String = "", detektConfiguration: String = "") {

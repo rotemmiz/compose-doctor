@@ -89,6 +89,17 @@ jobs:
             .findings[0].dimension == "ACCESSIBILITY" and .findings[0].severity == "WARNING"' \
             "$fixture/build/reports/compose-doctor/score.json"
 
+      - name: Verify detekt type resolution through the packaged plugin
+        run: |
+          repository="$RUNNER_TEMP/compose-doctor-maven"
+          version=$(sed -nE 's/^ *version = "([^"]+)".*/\1/p' build.gradle.kts)
+          fixture=plugin/src/test/fixtures/android-lint
+          gradle --configuration-cache -p "$fixture" -PcomposeDoctorTestRepository="$repository" \
+            -PcomposeDoctorTestVersion="$version" -PcomposeDoctorTestDetekt composeDoctor
+          test -s "$fixture/build/reports/detekt/debug.sarif"
+          jq -e '([.findings[].ruleId] | index("ContentDescription") and index("LongParameterList"))' \
+            "$fixture/build/reports/compose-doctor/score.json"
+
   build:
     if: always()
     needs: [build-matrix, android-lint]

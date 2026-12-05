@@ -15,7 +15,7 @@ android {
     lint { checkOnly.add("ContentDescription") }
 }
 
-composeDoctor { autoConfigureDetekt.set(false) }
+composeDoctor { autoConfigureDetekt.set(providers.gradleProperty("composeDoctorTestDetekt").isPresent) }
 
 androidComponents.onVariants(androidComponents.selector().withName("debug")) { variant ->
     composeDoctor.androidLintReports.from(variant.artifacts.get(SingleArtifact.LINT_SARIF_REPORT))
