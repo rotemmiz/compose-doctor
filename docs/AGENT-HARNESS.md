@@ -33,7 +33,7 @@ Real excerpt from the playground's first run (trimmed):
 ```json
 {
   "schemaVersion": 1,
-  "rulesetVersion": "compose-rules 0.4.22 · detekt 1.23.8",
+  "rulesetVersion": "compose-rules 0.4.23 · detekt 1.23.8",
   "status": "ok",                       // "ok" | "below_gate"
   "score": 72,
   "label": "NEEDS_WORK",                // 75+ GREAT · 50-74 NEEDS_WORK · <50 CRITICAL
@@ -73,6 +73,10 @@ Why each field exists:
   agent's per-iteration feedback and the PR comment's headline.
 - **finding `id`** — a stable fingerprint over `ruleId|relativePath|line`, so the agent can track a
   specific finding across runs, not just counts. `file` is relativized for portability.
+
+When `--baseline-report` is supplied, `regression` includes `baselineScore` and the full
+`introducedFindings` list. The task writes the report and fails if that list is non-empty. This
+comparison uses the supplied report, while `delta` still describes the previous local run.
 
 ## The loop
 

@@ -26,6 +26,10 @@ on:
         description: Fail the job if the score is below this value (0 = never).
         type: number
         default: 0
+      fail-on-new-findings:
+        description: Compare PR findings with the base commit using the same schema and ruleset.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,13 +49,45 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Analyze the PR base
+        id: baseline
+        if: inputs.fail-on-new-findings && github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPORT_JSON: ${{ inputs.report-json }}
+          SARIF_REPORT: ${{ inputs.sarif }}
+        run: |
+          base_dir=$(mktemp -d "$RUNNER_TEMP/compose-doctor-base.XXXXXX")
+          git fetch --no-tags origin "$BASE_SHA"
+          git worktree add --detach "$base_dir" "$BASE_SHA"
+          trap 'git worktree remove --force "$base_dir"' EXIT
+          (
+            cd "$base_dir"
+            ./gradlew ${{ inputs.gradle-args }}
+            if [[ "$REPORT_JSON" == /* || "$SARIF_REPORT" == /* || ! -s "$REPORT_JSON" || ! -s "$SARIF_REPORT" ]]; then
+              echo '::error::The PR base must produce score.json and SARIF at the configured repository-relative paths'
+              exit 1
+            fi
+            baseline=$(mktemp "$RUNNER_TEMP/compose-doctor-score.XXXXXX")
+            cp -- "$REPORT_JSON" "$baseline"
+            echo "report=$baseline" >> "$GITHUB_OUTPUT"
+          )
+
       - name: Run compose-doctor
+        if: steps.baseline.outputs.report == ''
         run: ./gradlew ${{ inputs.gradle-args }}
+
+      - name: Compare compose-doctor findings against the PR base
+        if: steps.baseline.outputs.report != ''
+        env:
+          BASELINE_REPORT: ${{ steps.baseline.outputs.report }}
+        run: ./gradlew ${{ inputs.gradle-args }} --baseline-report "$BASELINE_REPORT"
 
       - name: Upload SARIF to code scanning
         if: always() && hashFiles(inputs.sarif) != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: ${{ inputs.sarif }}
 
@@ -72,8 +108,10 @@ jobs:
             // badge like composedoctor.dev. Color tracks the gate result, or the score
             // band when there's no gate (≥75 green · 50–74 amber · <50 red). The alt
             // text doubles as a graceful fallback if the image is ever blocked.
-            const gated = gate > 0;
-            const passed = !gated || r.score >= gate;
+            const scoreGated = gate > 0;
+            const introduced = r.regression?.introducedFindings;
+            const gated = scoreGated || introduced !== undefined;
+            const passed = (!scoreGated || r.score >= gate) && !introduced?.length;
             const enc = s => encodeURIComponent(s).replace(/-/g, '--').replace(/%20/g, '_');
             const verdict = gated ? `PR Gate ${passed ? 'Passed' : 'Failed'}` : 'compose-doctor';
             const color = gated
@@ -91,7 +129,7 @@ jobs:
 
             // Score table — mirrors the demo: Metric / Score / Gate Threshold.
             const scoreCell = `**${r.score} / 100**${delta}`;
-            const table = gated
+            const table = scoreGated
               ? [
                   '| Metric | Score | Gate Threshold |',
                   '|---|---|---|',
@@ -110,13 +148,14 @@ jobs:
               if (ru.fixHint) hints[ru.ruleId] = ru.fixHint;
             }
             const rank = { ERROR: 0, WARNING: 1, INFO: 2 };
-            const findings = (r.findings || []).slice().sort((a, b) =>
+            const findings = (introduced?.length ? introduced : r.findings || []).slice().sort((a, b) =>
               (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9) ||
               a.file.localeCompare(b.file) || a.line - b.line);
             const cap = 10;
             const issues = [];
             if (findings.length) {
-              const noun = findings.length === 1 ? 'outstanding issue' : 'outstanding issues';
+              const kind = introduced?.length ? 'new finding' : 'outstanding issue';
+              const noun = findings.length === 1 ? kind : `${kind}s`;
               issues.push(`**${findings.length} ${noun}:**`, '');
               for (const f of findings.slice(0, cap)) {
                 const rule = docs[f.ruleId]
@@ -146,6 +185,7 @@ jobs:
               '',
               ...table,
               '',
+              ...(introduced ? [`New findings: **${introduced.length}** · Base score: **${r.regression.baselineScore}/100**`, ''] : []),
               ...issues,
               '',
               '<details><summary>Score by dimension</summary>',
@@ -174,10 +214,13 @@ jobs:
 
       - name: Enforce score gate
         if: always() && inputs.fail-below > 0 && hashFiles(inputs.report-json) != ''
+        env:
+          REPORT_JSON: ${{ inputs.report-json }}
+          GATE: ${{ inputs.fail-below }}
         run: |
-          score=$(jq -r '.score' "${{ inputs.report-json }}")
-          echo "compose-doctor score: $score (gate: ${{ inputs.fail-below }})"
-          if [ "$score" -lt "${{ inputs.fail-below }}" ]; then
-            echo "::error::compose-doctor score $score is below ${{ inputs.fail-below }}"
+          score=$(jq -er '.score | numbers' "$REPORT_JSON")
+          echo "compose-doctor score: $score (gate: $GATE)"
+          if [ "$score" -lt "$GATE" ]; then
+            echo "::error::compose-doctor score $score is below $GATE"
             exit 1
           fi

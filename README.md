@@ -130,6 +130,16 @@ jobs:
       fail-below: 75
 ```
 
+Set `fail-on-new-findings: true` to scan the PR base and fail on introduced findings. The base and
+PR need the same report schema, ruleset versions, and rule configuration. For a single module, set
+`gradle-args` to its `composeDoctor` invocation and use repository-relative report paths.
+
+To compare against a saved report locally, run `./gradlew :app:composeDoctor --baseline-report
+/path/to/base-score.json`. The Marketplace action accepts the saved report via
+`baseline-report-json`. The comparison matches rule, engine, file, and message, then accounts for
+severity and occurrence counts. Moving a finding within a file is treated as existing debt. An
+identical finding introduced while another matching one is removed in the same file can cancel out.
+
 It posts a sticky score comment on the PR — a health badge, the headline score, the top outstanding
 findings (with file:line and a fix hint), and a per-dimension breakdown:
 
@@ -181,10 +191,25 @@ not embed detekt-core or reimplement rules. Internally: the `scoring` package is
 deterministic function; `rulemap` maps rule IDs to dimensions; the plugin does the wiring, scoring,
 and reporting.
 
+### Include Android Lint findings
+
+On AGP 9.3.3 and later, pass a variant's SARIF artifact to `androidLintReports`:
+
+```kotlin
+import com.android.build.api.artifact.SingleArtifact
+
+androidComponents.onVariants(androidComponents.selector().withName("debug")) { variant ->
+    composeDoctor.androidLintReports.from(variant.artifacts.get(SingleArtifact.LINT_SARIF_REPORT))
+}
+```
+
+For earlier AGP versions, enable `android.lint.sarifReport` and attach the generated file with
+`composeDoctor.androidLintReports.from(...)`. Run the lint report task before `composeDoctor`, or
+declare it as a task dependency. See [rule policy](docs/RULES.md) for how lint affects the score.
+
 ## Roadmap
 
 - ~~Publish to the Gradle Plugin Portal.~~ ✅ live as [`dev.composedoctor`](https://plugins.gradle.org/plugin/dev.composedoctor).
-- Wire **android-lint** to populate the Security/Accessibility dimensions.
 - `composeDoctorBaseline` task to seed detekt's `baseline.xml`.
 
 ## License

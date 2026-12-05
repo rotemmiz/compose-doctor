@@ -1,8 +1,13 @@
 package dev.composedoctor.plugin
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -24,12 +29,13 @@ class ComposeDoctorPluginFunctionalTest {
                "artifactLocation": { "uri": "B.kt" }, "region": { "startLine": 5 } } }] }""",
     )
 
-    private val oneRule = sarifOf(
-        """{ "ruleId": "ComposableNaming", "level": "warning",
+    private val oneRule = sarifOf(namingFinding(5))
+
+    private fun namingFinding(line: Int, level: String = "warning") =
+        """{ "ruleId": "ComposableNaming", "level": "$level",
              "message": { "text": "name should be PascalCase" },
              "locations": [{ "physicalLocation": {
-               "artifactLocation": { "uri": "B.kt" }, "region": { "startLine": 5 } } }] }""",
-    )
+               "artifactLocation": { "uri": "B.kt" }, "region": { "startLine": $line } } }] }"""
 
     private fun sarifOf(vararg results: String) = """
         { "version": "2.1.0", "runs": [ {
@@ -37,7 +43,7 @@ class ComposeDoctorPluginFunctionalTest {
             "results": [ ${results.joinToString(",")} ] } ] }
     """.trimIndent()
 
-    private fun writeProject(failBelow: Int? = null, sarif: String = twoRules) {
+    private fun writeProject(failBelow: Int? = null, sarif: String = twoRules, config: String = "") {
         File(projectDir, "findings.sarif").writeText(sarif)
         File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
         File(projectDir, "build.gradle.kts").writeText(
@@ -47,15 +53,16 @@ class ComposeDoctorPluginFunctionalTest {
                 autoConfigureDetekt.set(false)
                 sarifReports.from("findings.sarif")
                 ${failBelow?.let { "failBelow.set($it)" } ?: ""}
+                $config
             }
             """.trimIndent(),
         )
     }
 
-    private fun runner() = GradleRunner.create()
+    private fun runner(vararg arguments: String) = GradleRunner.create()
         .withProjectDir(projectDir)
         .withPluginClasspath()
-        .withArguments("composeDoctor")
+        .withArguments("composeDoctor", *arguments)
 
     private val reportJson get() = File(projectDir, "build/reports/compose-doctor/score.json")
 
@@ -75,6 +82,7 @@ class ComposeDoctorPluginFunctionalTest {
         assertTrue(json.contains("\"schemaVersion\": 1"))
         assertTrue(json.contains("\"status\": \"ok\""))
         assertTrue(json.contains("\"score\": 98"))
+        assertFalse(json.contains("\"regression\""))
         assertTrue(json.contains("\"byRule\""))
         assertTrue(json.contains("\"RememberMissing\""))
         // error rule (1.5) ranks above the warning rule (0.75) in the plan
@@ -106,5 +114,116 @@ class ComposeDoctorPluginFunctionalTest {
         assertTrue(result.output.contains("is below the required minimum of 99"), result.output)
         // the report is still written, with status reflecting the gate
         assertTrue(reportJson.readText().contains("\"status\": \"below_gate\""))
+    }
+
+    @Test
+    fun `fails for a second occurrence of the same rule even when the score stays the same`() {
+        val baseline = saveBaseline(oneRule)
+        writeProject(sarif = sarifOf(namingFinding(2), namingFinding(5)))
+
+        val result = runner("--baseline-report", baseline.absolutePath).buildAndFail()
+
+        assertTrue(result.output.contains("found 1 new finding(s) since baseline"), result.output)
+        assertTrue(result.output.contains("B.kt:2 [ComposableNaming]"), result.output)
+        val report = reportJson.readText()
+        assertTrue(report.contains("\"score\": 99"), report)
+        assertTrue(report.contains("\"baselineScore\": 99"), report)
+        assertTrue(report.contains("\"introducedFindings\""), report)
+    }
+
+    @Test
+    fun `allows an existing finding to move and decrease in severity`() {
+        val baseline = saveBaseline(sarifOf(namingFinding(5, level = "error")))
+        writeProject(sarif = sarifOf(namingFinding(8)))
+
+        val result = runner("--baseline-report", baseline.name).build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":composeDoctor")?.outcome)
+        assertTrue(reportJson.readText().contains("\"introducedFindings\": []"))
+    }
+
+    @Test
+    fun `rejects a baseline that uses a different ruleset`() {
+        val baseline = saveBaseline(oneRule)
+        baseline.writeText(baseline.readText().replace(ComposeDoctorPlugin.COMPOSE_RULES_VERSION, "0.0.0"))
+
+        val result = runner("--baseline-report", baseline.name).buildAndFail()
+
+        assertTrue(result.output.contains("must use the same schema and ruleset"), result.output)
+    }
+
+    @Test
+    fun `requires an analysis report when comparing against a baseline`() {
+        val baseline = saveBaseline(oneRule)
+        check(File(projectDir, "findings.sarif").delete())
+
+        val result = runner("--baseline-report", baseline.name).buildAndFail()
+
+        assertTrue(result.output.contains("requires all configured SARIF reports"), result.output)
+    }
+
+    @Test
+    fun `uses the actual SARIF output configured on detekt`() {
+        File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
+        File(projectDir, "build.gradle.kts").writeText(
+            """
+            import io.gitlab.arturbosch.detekt.Detekt
+
+            plugins { id("dev.composedoctor") }
+            repositories { mavenCentral() }
+            tasks.withType<Detekt>().configureEach {
+                reports.sarif.outputLocation.set(layout.buildDirectory.file("custom/findings.sarif"))
+            }
+            """.trimIndent(),
+        )
+        val source = File(projectDir, "src/main/kotlin/Example.kt")
+        source.parentFile.mkdirs()
+        source.writeText("fun example() {}\n")
+
+        runner().build()
+
+        assertTrue(File(projectDir, "build/custom/findings.sarif").isFile)
+        assertTrue(reportJson.readText().contains("\"EmptyFunctionBlock\""))
+    }
+
+    @Test
+    fun `counts opted-in Android Lint reports by their categories`() {
+        writeProject(config = """
+            detekt.set(dev.composedoctor.plugin.EngineLevel.OFF)
+            androidLintReports.from("lint.sarif")
+        """.trimIndent())
+        File(projectDir, "lint.sarif").writeText(
+            """
+            { "version": "2.1.0", "runs": [ {
+              "tool": { "driver": { "name": "Android Lint", "rules": [
+                { "id": "CustomLabel", "defaultConfiguration": { "level": "warning" },
+                  "properties": { "tags": ["Accessibility", "Usability"] } },
+                { "id": "CustomIntentCheck", "defaultConfiguration": { "level": "warning" },
+                  "properties": { "tags": ["Security"] } }
+              ] } },
+              "results": [
+                { "ruleId": "CustomLabel", "message": { "text": "Missing label" } },
+                { "ruleId": "CustomIntentCheck", "level": "error", "message": { "text": "Unsafe intent" } },
+                { "ruleId": "IgnoredNote", "level": "note", "message": { "text": "Informational" } }
+              ]
+            } ] }
+            """.trimIndent(),
+        )
+
+        runner().build()
+
+        val report = Json.parseToJsonElement(reportJson.readText()).jsonObject
+        val dimensions = report.getValue("dimensions").jsonObject
+        assertEquals(2, report.getValue("totalFindings").jsonPrimitive.int)
+        assertEquals(1, report.getValue("uniqueErrorRules").jsonPrimitive.int)
+        assertEquals(1, report.getValue("uniqueWarningRules").jsonPrimitive.int)
+        assertEquals(99, dimensions.getValue("ACCESSIBILITY").jsonPrimitive.int)
+        assertEquals(99, dimensions.getValue("SECURITY").jsonPrimitive.int)
+    }
+
+    private fun saveBaseline(sarif: String): File {
+        writeProject(sarif = sarif)
+        runner().build()
+        return reportJson.copyTo(File(projectDir, "baseline.json"))
     }
 }

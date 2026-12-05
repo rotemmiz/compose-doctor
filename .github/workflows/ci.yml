@@ -25,10 +25,21 @@ jobs:
         run: ./scripts/check-version.sh
 
       - name: Build & test
-        run: ./gradlew build
+        run: ./gradlew build --warning-mode fail
 
       - name: Smoke-test the plugin against the playground
         run: ./gradlew -p playground composeDoctor
+
+      - name: Verify the playground report and regression gate
+        run: |
+          report=playground/build/reports/compose-doctor/score.json
+          jq -e '.schemaVersion == 1 and .score == 72 and .totalFindings == 34 and
+            (.findings | length == 34) and (has("regression") | not)' "$report"
+          baseline=$(mktemp "$RUNNER_TEMP/compose-doctor-score.XXXXXX")
+          cp "$report" "$baseline"
+          ./gradlew -p playground composeDoctor --baseline-report "$baseline"
+          jq -e '.score == 72 and .regression.baselineScore == 72 and
+            .regression.introducedFindings == []' "$report"
 
       - name: Upload compose-doctor reports
         if: always()
@@ -39,3 +50,30 @@ jobs:
             playground/build/reports/compose-doctor/score.json
             playground/build/reports/detekt/detekt.sarif
           if-no-files-found: ignore
+
+  android-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+
+      - name: Verify Android Lint through the packaged plugin
+        run: |
+          repository="$RUNNER_TEMP/compose-doctor-maven"
+          version=$(sed -nE 's/^ *version = "([^"]+)".*/\1/p' build.gradle.kts)
+          fixture=plugin/src/test/fixtures/android-lint
+          ./gradlew -Dmaven.repo.local="$repository" :plugin:publishToMavenLocal
+          gradle -p "$fixture" -PcomposeDoctorTestRepository="$repository" \
+            -PcomposeDoctorTestVersion="$version" composeDoctor
+          jq -e '.score == 99 and .totalFindings == 1 and
+            .findings[0].ruleId == "ContentDescription" and
+            .findings[0].dimension == "ACCESSIBILITY" and .findings[0].severity == "WARNING"' \
+            "$fixture/build/reports/compose-doctor/score.json"

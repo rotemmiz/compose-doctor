@@ -29,6 +29,9 @@ abstract class ComposeDoctorExtension {
     /** Additional SARIF reports (e.g. android-lint) to aggregate alongside the auto-wired ones. */
     abstract val sarifReports: ConfigurableFileCollection
 
+    /** Optional Android Lint SARIF files or AGP artifact providers to include in the score. */
+    abstract val androidLintReports: ConfigurableFileCollection
+
     /** Fail the build if the overall score is below this value. Unset = no gate. */
     abstract val failBelow: Property<Int>
 

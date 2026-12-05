@@ -36,6 +36,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
             t.group = "verification"
             t.description = "Aggregates SARIF reports into a Compose health score."
             t.sarifReports.from(ext.sarifReports)
+            t.androidLintReports.from(ext.androidLintReports)
             t.failBelow.set(ext.failBelow)
             t.reportJson.set(ext.reportJson)
             t.stateFile.set(ext.stateFile)
@@ -87,11 +88,12 @@ class ComposeDoctorPlugin : Plugin<Project> {
             t.ignoreFailures = true
         }
 
+        val defaultReport = target.layout.buildDirectory.file("reports/detekt/detekt.sarif")
+        val mainReport = target.tasks.named("detekt", Detekt::class.java)
+            .map { (it.reports.sarif.outputLocation.orNull ?: defaultReport.get()).asFile }
         composeDoctor.configure { t ->
             t.dependsOn(detektTasks)
-            t.sarifReports.from(
-                target.layout.buildDirectory.file("reports/detekt/detekt.sarif"),
-            )
+            t.sarifReports.from(mainReport)
         }
     }
 
@@ -104,7 +106,7 @@ class ComposeDoctorPlugin : Plugin<Project> {
     }
 
     companion object {
-        const val COMPOSE_RULES_VERSION = "0.4.22"
+        const val COMPOSE_RULES_VERSION = "0.4.23"
         const val DETEKT_VERSION = "1.23.8"
     }
 }

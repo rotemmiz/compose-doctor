@@ -1,9 +1,11 @@
 package dev.composedoctor.plugin
 
 import dev.composedoctor.rulemap.RuleMap
+import dev.composedoctor.scoring.Dimension
 import dev.composedoctor.scoring.Finding
 import dev.composedoctor.scoring.Severity
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -19,28 +21,59 @@ import java.io.File
 object SarifReader {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    fun read(file: File): List<Finding> {
+    fun read(file: File): List<Finding> = read(file, androidLint = false)
+
+    internal fun readAndroidLint(file: File): List<Finding> = read(file, androidLint = true)
+
+    private fun read(file: File, androidLint: Boolean): List<Finding> {
+        require(file.isFile) { "Missing SARIF report: $file" }
         val root = json.parseToJsonElement(file.readText()).jsonObject
-        val runs = root["runs"]?.jsonArray ?: return emptyList()
+        val runs = root["runs"]?.jsonArray.orEmpty()
+        require(!androidLint || runs.isNotEmpty()) { "Android Lint SARIF contains no runs: $file" }
         return runs.flatMap { runEl ->
             val run = runEl.jsonObject
-            val engine = run["tool"]?.jsonObject
-                ?.get("driver")?.jsonObject
-                ?.get("name")?.jsonPrimitive?.contentOrNull
-                ?: "unknown"
-            val results = run["results"]?.jsonArray ?: return@flatMap emptyList<Finding>()
-            results.mapNotNull { parseResult(it.jsonObject, engine) }
+            val driver = run["tool"]?.jsonObject?.get("driver")?.jsonObject
+            val engine = driver?.get("name")?.jsonPrimitive?.contentOrNull ?: "unknown"
+            val results = run["results"]?.jsonArray
+            require(!androidLint || (engine == "Android Lint" && results != null)) {
+                "Expected an Android Lint SARIF run with results: $file"
+            }
+            val rules = if (androidLint) lintRules(driver) else emptyMap()
+            results.orEmpty().mapNotNull { parseResult(it.jsonObject, engine, rules) }
         }
     }
 
-    private fun parseResult(result: kotlinx.serialization.json.JsonObject, engine: String): Finding? {
+    private data class LintRule(val dimension: Dimension?, val defaultLevel: String?)
+
+    private fun lintRules(driver: JsonObject?): Map<String, LintRule> = buildMap {
+        for (entry in driver?.get("rules")?.jsonArray.orEmpty()) {
+            val rule = entry.jsonObject
+            val id = rule["id"]?.jsonPrimitive?.contentOrNull ?: continue
+            val tags = rule["properties"]?.jsonObject?.get("tags")?.jsonArray.orEmpty()
+            val dimension = tags.firstNotNullOfOrNull { tag ->
+                when (tag.jsonPrimitive.contentOrNull) {
+                    "Accessibility" -> Dimension.ACCESSIBILITY
+                    "Security" -> Dimension.SECURITY
+                    "Performance" -> Dimension.PERFORMANCE
+                    "Correctness" -> Dimension.STATE_CORRECTNESS
+                    else -> null
+                }
+            }
+            val defaultLevel = rule["defaultConfiguration"]?.jsonObject?.get("level")?.jsonPrimitive?.contentOrNull
+            put(id, LintRule(dimension, defaultLevel))
+        }
+    }
+
+    private fun parseResult(result: JsonObject, engine: String, lintRules: Map<String, LintRule>): Finding? {
         // SARIF rule IDs are namespaced, e.g. "detekt.potential-bugs.UnsafeCast". The RuleMap and
         // the report key on the bare rule name; the rule set drives the dimension fallback.
         val fullRuleId = result["ruleId"]?.jsonPrimitive?.contentOrNull ?: return null
         val parts = fullRuleId.split('.')
         val ruleId = parts.last()
         val ruleSet = parts.getOrNull(parts.size - 2)
-        val severity = when (result["level"]?.jsonPrimitive?.contentOrNull) {
+        val lintRule = lintRules[fullRuleId]
+        val level = result["level"]?.jsonPrimitive?.contentOrNull ?: lintRule?.defaultLevel
+        val severity = when (level) {
             "error" -> Severity.ERROR
             "warning" -> Severity.WARNING
             else -> Severity.INFO
@@ -55,7 +88,7 @@ object SarifReader {
 
         return Finding(
             ruleId = ruleId,
-            dimension = RuleMap.dimensionFor(ruleId, ruleSet),
+            dimension = lintRule?.dimension ?: RuleMap.dimensionFor(ruleId, ruleSet),
             severity = severity,
             filePath = uri,
             line = line,

@@ -68,6 +68,11 @@ Avoid these — they are exactly what the tool flags:
 - **Stable parameters:** prefer `ImmutableList`/`PersistentList` over `List` for params that drive
   recomposition. (`UnstableCollections`)
 
+For performance fixes, consult the [Android Compose performance skill](https://github.com/android/skills/blob/main/jetpack-compose/jetpack-compose-performance/SKILL.md)
+and check the project's Compose Runtime version. For example, Android recommends `computedStateOf`
+for lightweight derived values starting in Compose Runtime 1.13. When Android CLI is available,
+use `android preview render` to verify changes to a screen with a Compose preview.
+
 ## Gating
 
 To block a build below a threshold, configure the plugin:

@@ -1,6 +1,7 @@
 package dev.composedoctor.plugin
 
 import dev.composedoctor.scoring.Scorer
+import dev.composedoctor.scoring.Severity
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
@@ -8,6 +9,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
@@ -15,6 +17,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.options.Option
 
 /** Aggregates SARIF reports into a single Compose health score and machine-readable report. */
 abstract class ComposeDoctorTask : DefaultTask() {
@@ -22,6 +25,20 @@ abstract class ComposeDoctorTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sarifReports: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val androidLintReports: ConfigurableFileCollection
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val baselineReport: RegularFileProperty
+
+    @Option(option = "baseline-report", description = "Fail if findings are introduced since this score.json.")
+    fun baselineReport(path: String) {
+        baselineReport.set(projectDir.get().asFile.resolve(path))
+    }
 
     @get:Input
     @get:Optional
@@ -53,14 +70,23 @@ abstract class ComposeDoctorTask : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val allFindings = sarifReports.files
+        val baseline = baselineReport.orNull?.asFile?.let(ScoreModel::readBaseline)
+        val lintReports = androidLintReports.files
+        val reports = sarifReports.files
+        if (baseline != null) {
+            val requiredReports = reports + lintReports
+            if (requiredReports.isEmpty() || requiredReports.any { !it.isFile }) {
+                throw GradleException("compose-doctor requires all configured SARIF reports to compare against a baseline")
+            }
+        }
+        val allFindings = (reports - lintReports)
             .filter { it.exists() }
             .flatMap { SarifReader.read(it) }
         val findings = EngineFilter.keep(
             allFindings,
             detekt = detektLevel.getOrElse(EngineLevel.ERRORS_AND_WARNINGS),
             compose = composeLevel.getOrElse(EngineLevel.ERRORS_AND_WARNINGS),
-        )
+        ) + lintReports.flatMap(SarifReader::readAndroidLint).filter { it.severity != Severity.INFO }
 
         val score = Scorer.score(findings)
         val gate = failBelow.orNull
@@ -76,17 +102,27 @@ abstract class ComposeDoctorTask : DefaultTask() {
             previous = previous,
             projectDir = projectDir.get().asFile,
         )
+        val regression = baseline?.let { RegressionReport.compare(it, dto) }
 
         logger.lifecycle(ScoreReport.render(dto))
 
         reportJson.orNull?.asFile?.let { f ->
             f.parentFile?.mkdirs()
-            f.writeText(ScoreModel.toJsonString(dto))
+            f.writeText(ScoreModel.toJsonString(dto, regression))
         }
         stateFile.orNull?.asFile?.let { f ->
             RunStateStore.write(f, RunState(score.overall, dto.byRule.map { it.ruleId }))
         }
         historyFile.orNull?.asFile?.let { HistoryStore.append(it, score) }
+
+        if (regression != null) {
+            val introduced = regression.introducedFindings
+            logger.lifecycle("compose-doctor: ${introduced.size} new finding(s) since baseline")
+            introduced.take(10).forEach { f -> logger.lifecycle("  ${f.file}:${f.line} [${f.ruleId}]") }
+            if (introduced.isNotEmpty()) {
+                throw GradleException("compose-doctor found ${introduced.size} new finding(s) since baseline")
+            }
+        }
 
         if (belowGate) {
             throw GradleException(

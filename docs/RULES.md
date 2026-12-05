@@ -9,7 +9,7 @@ reflects **Compose health + genuine bugs**, not formatting.
 |---|---|---|
 | [compose-rules](https://mrmans0n.github.io/compose-rules/) (`Compose`) | 32 | The core — Compose anti-patterns. |
 | [detekt](https://detekt.dev/) defaults | 210 (128 active) | General Kotlin quality — we keep only the genuine-bug subset. |
-| android-lint | — | Security & Accessibility. **Not wired yet** (needs the Android SDK). |
+| [Android Lint](https://developer.android.com/studio/write/lint) | Depends on AGP and the project's `lint.xml` | Opt in with `androidLintReports`. |
 
 ## What's enabled
 
@@ -47,7 +47,7 @@ Display buckets only (they don't weight the overall score):
 | State/Correctness | Compose state rules · detekt `potential-bugs`, `coroutines` |
 | Performance | Compose perf rules · detekt `performance` |
 | Architecture | Compose API/naming/modifier rules · detekt `exceptions`, `complexity`, `empty-blocks` |
-| Security / Accessibility | android-lint (pending) |
+| Security / Accessibility | Opted-in Android Lint findings tagged `Security` or `Accessibility` |
 
 ## Strictness per engine
 
@@ -100,8 +100,9 @@ Anything set on the `detekt {}` extension is honoured too. Point elsewhere with
 
 - **Accept existing debt:** detekt's `baseline.xml` (`detekt { baseline = file(...) }`).
 - **Silence locally:** `@Suppress("RuleName")` in code.
-- **android-lint** (once wired): its own `lint.xml`, the `lint { }` DSL, `lint-baseline.xml`, and
-  `@SuppressLint` — compose-doctor will read lint's results, not re-configure it.
+- **Android Lint:** `androidLintReports` uses the severities and categories emitted by lint. Configure
+  which checks run through Android's `lint.xml`, `lint { }`, `lint-baseline.xml`, and `@SuppressLint`.
+  See the [AGP integration example](../README.md#include-android-lint-findings).
 - **Own it entirely:** `composeDoctor.autoConfigureDetekt = false` — compose-doctor then only
   aggregates and scores the SARIF you produce.
 
