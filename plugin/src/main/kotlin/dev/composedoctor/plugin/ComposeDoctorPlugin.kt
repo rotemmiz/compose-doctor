@@ -89,11 +89,15 @@ class ComposeDoctorPlugin : Plugin<Project> {
         }
 
         val defaultReport = target.layout.buildDirectory.file("reports/detekt/detekt.sarif")
-        val mainReport = target.tasks.named("detekt", Detekt::class.java)
-            .map { (it.reports.sarif.outputLocation.orNull ?: defaultReport.get()).asFile }
+        val mainDetekt = target.tasks.named("detekt", Detekt::class.java)
+        val hasSources = mainDetekt.map { !it.source.isEmpty }
+        val mainReport = mainDetekt.map { (it.reports.sarif.outputLocation.orNull ?: defaultReport.get()).asFile }
         composeDoctor.configure { t ->
             t.dependsOn(detektTasks)
-            t.sarifReports.from(mainReport)
+            t.detektHasSources.set(hasSources)
+            t.sarifReports.from(hasSources.zip(mainReport) { hasInput, report ->
+                if (hasInput) listOf(report) else emptyList()
+            })
         }
     }
 

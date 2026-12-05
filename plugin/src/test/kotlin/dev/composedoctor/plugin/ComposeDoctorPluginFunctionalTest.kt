@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 
 class ComposeDoctorPluginFunctionalTest {
@@ -65,6 +67,7 @@ class ComposeDoctorPluginFunctionalTest {
         .withArguments("composeDoctor", *arguments)
 
     private val reportJson get() = File(projectDir, "build/reports/compose-doctor/score.json")
+    private val history get() = File(projectDir, ".compose-doctor/history.jsonl")
 
     @Test
     fun `aggregates SARIF into the expected score and machine report`() {
@@ -75,7 +78,7 @@ class ComposeDoctorPluginFunctionalTest {
         // 1 error rule + 1 warning rule -> 100 - 1.5 - 0.75 = 97.75 -> 98
         assertTrue(result.output.contains("health score: 98/100"), result.output)
         assertTrue(result.output.contains("[GREAT]"))
-        assertTrue(File(projectDir, ".compose-doctor/history.jsonl").exists())
+        assertTrue(history.exists())
 
         val json = reportJson.readText()
         assertTrue(reportJson.exists(), "expected score.json to be written")
@@ -159,26 +162,142 @@ class ComposeDoctorPluginFunctionalTest {
 
         val result = runner("--baseline-report", baseline.name).buildAndFail()
 
-        assertTrue(result.output.contains("requires all configured SARIF reports"), result.output)
+        assertTrue(result.output.contains("Missing SARIF report:"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    @Test
+    fun `fails if any configured report is missing and removes the old score`() {
+        writeProject()
+        runner().build()
+        val priorHistory = history.readText()
+        writeProject(config = "sarifReports.from(\"missing.sarif\")")
+
+        val result = runner().buildAndFail()
+
+        assertTrue(result.output.contains("Missing SARIF report:"), result.output)
+        assertTrue(result.output.contains("missing.sarif"), result.output)
+        assertFalse(reportJson.exists())
+        assertEquals(priorHistory, history.readText())
+    }
+
+    @Test
+    fun `fails when an external analysis has no configured input`() {
+        writeProject(config = "sarifReports.setFrom(emptyList<Any>())")
+
+        val result = runner().buildAndFail()
+
+        assertTrue(result.output.contains("no SARIF reports configured"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        "not JSON",
+        """{"version":"2.1.0"}""",
+        """{"version":"2.1.0","runs":[]}""",
+        """{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"detekt"}}}]}""",
+        """{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"detekt"}},"results":[{}]}]}""",
+    ])
+    fun `fails when an analysis report is invalid or incomplete`(sarif: String) {
+        writeProject(sarif = sarif)
+
+        val result = runner().buildAndFail()
+
+        assertTrue(result.output.contains("Invalid SARIF report"), result.output)
+        assertTrue(result.output.contains("findings.sarif"), result.output)
+        assertFalse(reportJson.exists())
+        assertFalse(history.exists())
+    }
+
+    @Test
+    fun `fails when SARIF records that analysis did not complete`() {
+        val failedReport = sarifOf().replace("\"results\"", "\"invocations\":[{\"executionSuccessful\":false}],\"results\"")
+        writeProject(sarif = failedReport)
+
+        val result = runner().buildAndFail()
+
+        assertTrue(result.output.contains("did not complete an analysis invocation successfully"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    @Test
+    fun `scores a complete report with no findings at 100`() {
+        writeProject(sarif = sarifOf())
+
+        val result = runner().build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":composeDoctor")?.outcome)
+        val report = ScoreModel.readBaseline(reportJson)
+        assertEquals(100, report.score)
+        assertTrue(report.findings.isEmpty())
+    }
+
+    @Test
+    fun `scores a finding with a rule reference and the default SARIF severity`() {
+        writeProject(sarif = sarifOf("""{"rule":{"id":"RememberMissing"},"message":{"text":"remember is missing"}}"""))
+
+        runner().build()
+
+        val finding = ScoreModel.readBaseline(reportJson).findings.single()
+        assertEquals("RememberMissing", finding.ruleId)
+        assertEquals("WARNING", finding.severity)
+    }
+
+    @Test
+    fun `skips automatic detekt when no sources remain and removes the old score`() {
+        writeDetektProject()
+        val source = writeKotlinSource()
+        runner().build()
+        val priorHistory = history.readText()
+        check(source.delete())
+
+        val result = runner().build()
+
+        assertEquals(TaskOutcome.NO_SOURCE, result.task(":detekt")?.outcome)
+        assertTrue(result.output.contains("skipping :composeDoctor because detekt has no sources"), result.output)
+        assertFalse(reportJson.exists())
+        assertEquals(priorHistory, history.readText())
+    }
+
+    @Test
+    fun `scores supplied reports when automatic detekt has no sources`() {
+        writeDetektProject("sarifReports.from(\"findings.sarif\")")
+        File(projectDir, "findings.sarif").writeText(oneRule)
+
+        val result = runner().build()
+
+        assertEquals(TaskOutcome.NO_SOURCE, result.task(":detekt")?.outcome)
+        assertEquals(99, ScoreModel.readBaseline(reportJson).score)
+    }
+
+    @Test
+    fun `requires an automatic detekt report when sources are present`() {
+        writeDetektProject(detektConfiguration = "enabled = false")
+        writeKotlinSource()
+
+        val result = runner().buildAndFail()
+
+        assertEquals(TaskOutcome.SKIPPED, result.task(":detekt")?.outcome)
+        assertTrue(result.output.contains("Missing SARIF report:"), result.output)
+        assertFalse(reportJson.exists())
+    }
+
+    @Test
+    fun `scores a clean automatic detekt analysis at 100`() {
+        writeDetektProject()
+        writeKotlinSource().writeText("fun answer() = 42\n")
+
+        val result = runner().build()
+
+        assertEquals(TaskOutcome.SUCCESS, result.task(":detekt")?.outcome)
+        assertEquals(100, ScoreModel.readBaseline(reportJson).score)
     }
 
     @Test
     fun `reads the configured detekt report and respects project severity overrides`() {
-        File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
-        File(projectDir, "build.gradle.kts").writeText(
-            """
-            import dev.detekt.gradle.Detekt
-
-            plugins { id("dev.composedoctor") }
-            repositories { mavenCentral() }
-            tasks.withType<Detekt>().configureEach {
-                reports.sarif.outputLocation.set(layout.buildDirectory.file("custom/findings.sarif"))
-            }
-            """.trimIndent(),
-        )
-        val source = File(projectDir, "src/main/kotlin/Example.kt")
-        source.parentFile.mkdirs()
-        source.writeText("fun example() {}\n")
+        writeDetektProject()
+        writeKotlinSource()
 
         runner().build()
 
@@ -194,6 +313,28 @@ class ComposeDoctorPluginFunctionalTest {
 
         val overriddenFindings = ScoreModel.readBaseline(reportJson).findings
         assertEquals("ERROR", overriddenFindings.single { it.ruleId == "EmptyFunctionBlock" }.severity)
+    }
+
+    private fun writeDetektProject(config: String = "", detektConfiguration: String = "") {
+        File(projectDir, "settings.gradle.kts").writeText("""rootProject.name = "fixture"""")
+        File(projectDir, "build.gradle.kts").writeText(
+            """
+            import dev.detekt.gradle.Detekt
+
+            plugins { id("dev.composedoctor") }
+            repositories { mavenCentral() }
+            tasks.withType<Detekt>().configureEach {
+                reports.sarif.outputLocation.set(layout.buildDirectory.file("custom/findings.sarif"))
+                $detektConfiguration
+            }
+            composeDoctor { $config }
+            """.trimIndent(),
+        )
+    }
+
+    private fun writeKotlinSource(): File = File(projectDir, "src/main/kotlin/Example.kt").also { source ->
+        source.parentFile.mkdirs()
+        source.writeText("fun example() {}\n")
     }
 
     @Test

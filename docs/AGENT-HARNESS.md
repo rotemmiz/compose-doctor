@@ -78,11 +78,15 @@ When `--baseline-report` is supplied, `regression` includes `baselineScore` and 
 `introducedFindings` list. The task writes the report and fails if that list is non-empty. This
 comparison uses the supplied report, while `delta` still describes the previous local run.
 
+Missing, invalid, or incomplete SARIF fails the task and clears `score.json`. A module with no
+detekt sources and no additional reports skips scoring and also clears `score.json`. Both cases
+preserve the previous run and history for the next completed analysis.
+
 ## The loop
 
 ```
 1. INVOKE     ./gradlew :module:composeDoctor
-2. READ       score.json (always); SARIF region only for the file being fixed
+2. READ       score.json when produced; SARIF region only for the file being fixed
 3. PLAN       take byRule[0] (highest score-per-fix), or the cheapest rule you know how to fix
 4. FIX        resolve EVERY instance of that ruleId (partial = zero reward)
 5. VERIFY     re-run composeDoctor AND :module:compileKotlin / test

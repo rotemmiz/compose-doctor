@@ -19,6 +19,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.gradle.work.DisableCachingByDefault
+import java.nio.file.Files
 
 /** Aggregates SARIF reports into a single Compose health score and machine-readable report. */
 @DisableCachingByDefault(because = "The report depends on the previous run and appends local history.")
@@ -31,6 +32,15 @@ abstract class ComposeDoctorTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val androidLintReports: ConfigurableFileCollection
+
+    // Gradle's file snapshots omit missing paths. Track the requested inputs as well.
+    @get:Input
+    internal val expectedReportPaths: List<String>
+        get() = (sarifReports.files + androidLintReports.files).map { it.absolutePath }.sorted()
+
+    @get:Input
+    @get:Optional
+    internal abstract val detektHasSources: Property<Boolean>
 
     @get:InputFile
     @get:Optional
@@ -72,20 +82,21 @@ abstract class ComposeDoctorTask : DefaultTask() {
 
     @TaskAction
     fun run() {
-        val baseline = baselineReport.orNull?.asFile?.let(ScoreModel::readBaseline)
         val lintReports = androidLintReports.files
-        val reports = sarifReports.files
-        if (baseline != null) {
-            val requiredReports = reports + lintReports
-            if (requiredReports.isEmpty() || requiredReports.any { !it.isFile }) {
-                throw GradleException("compose-doctor requires all configured SARIF reports to compare against a baseline")
+        val reports = sarifReports.files - lintReports
+        val hasReports = reports.isNotEmpty() || lintReports.isNotEmpty()
+        val baseline = if (hasReports) baselineReport.orNull?.asFile?.let(ScoreModel::readBaseline) else null
+        val output = reportJson.orNull?.asFile
+        output?.let { Files.deleteIfExists(it.toPath()) }
+        if (!hasReports) {
+            if (detektHasSources.orNull == false) {
+                logger.lifecycle("compose-doctor: skipping $path because detekt has no sources")
+                return
             }
+            throw GradleException("compose-doctor has no SARIF reports configured for $path")
         }
-        val allFindings = (reports - lintReports)
-            .filter { it.exists() }
-            .flatMap { SarifReader.read(it) }
         val findings = EngineFilter.keep(
-            allFindings,
+            reports.flatMap(SarifReader::read),
             detekt = detektLevel.getOrElse(EngineLevel.ERRORS_AND_WARNINGS),
             compose = composeLevel.getOrElse(EngineLevel.ERRORS_AND_WARNINGS),
         ) + lintReports.flatMap(SarifReader::readAndroidLint).filter { it.severity != Severity.INFO }
@@ -108,9 +119,9 @@ abstract class ComposeDoctorTask : DefaultTask() {
 
         logger.lifecycle(ScoreReport.render(dto))
 
-        reportJson.orNull?.asFile?.let { f ->
-            f.parentFile?.mkdirs()
-            f.writeText(ScoreModel.toJsonString(dto, regression))
+        if (output != null) {
+            output.parentFile?.mkdirs()
+            output.writeText(ScoreModel.toJsonString(dto, regression))
         }
         stateFile.orNull?.asFile?.let { f ->
             RunStateStore.write(f, RunState(score.overall, dto.byRule.map { it.ruleId }))
