@@ -276,17 +276,16 @@
       compose-rules ruleset, scores the findings, and writes a machine-readable report.</p>
 <pre class="code"><span class="k">// build.gradle.kts</span>
 plugins {
-    id(<span style="color:#a5d6ff">"dev.composedoctor"</span>) version <span style="color:#a5d6ff">"0.3.0"</span>
+    id(<span style="color:#a5d6ff">"dev.composedoctor"</span>) version <span style="color:#a5d6ff">"1.0.0"</span>
 }
 
 <span class="k">// then:</span>
 $ ./gradlew composeDoctor
 <span class="muted" style="color:#8b949e">→ build/reports/compose-doctor/score.json   (score, byRule plan, findings)</span>
-<span class="muted" style="color:#8b949e">→ build/reports/detekt/detekt.sarif         (precise locations, code-scanning)</span></pre>
-    <p class="note">Live on the <a href="https://plugins.gradle.org/plugin/dev.composedoctor">Gradle Plugin Portal</a>.
-      Run Gradle on JDK 21. New to it? The
-      <a href="https://github.com/rotemmiz/compose-doctor/blob/main/docs/TRY-IT-PLAYGROUND.md">playground walkthrough</a>
-      runs the whole thing against a deliberately-broken app.</p>
+<span class="muted" style="color:#8b949e">→ build/reports/detekt/debug.sarif          (Android debug, code scanning)</span></pre>
+    <p class="note">Requires JDK 17+, Gradle 8.14+, and AGP 8.8.2+ for Android.
+      <a href="https://plugins.gradle.org/plugin/dev.composedoctor">Gradle Plugin Portal</a> ·
+      <a href="https://github.com/rotemmiz/compose-doctor#upgrading-to-v1">v1 upgrade guide</a></p>
   </div>
 </section>
 
