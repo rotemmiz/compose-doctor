@@ -102,7 +102,7 @@ git clone git@github.com:rotemmiz/compose-doctor.git && cd compose-doctor
 
 - **Website**: [composedoctor.dev](https://composedoctor.dev)
 - **GitHub**: [github.com/rotemmiz/compose-doctor](https://github.com/rotemmiz/compose-doctor)
-- **Gradle Plugin Portal**: `plugins { id("dev.composedoctor") version "0.1.0" }`
+- **Gradle Plugin Portal**: `plugins { id("dev.composedoctor") version "1.0.0" }`
 
 Would love to hear your feedback!
 ```
@@ -236,7 +236,7 @@ Apply the plugin to your project (`build.gradle.kts`):
 
 ```kotlin
 plugins {
-    id("dev.composedoctor") version "0.1.0"
+    id("dev.composedoctor") version "1.0.0"
 }
 
 composeDoctor {

@@ -18,7 +18,9 @@ want gemini-extension.json                 "\"version\": *\"$v\""
 want init/compose-doctor.init.gradle.kts   "dev\.composedoctor\.gradle\.plugin:$v"
 want site/index.html                       "version <span[^>]*>\"$v\""
 
-for file in README.md AGENTS.md skills/compose-doctor/SKILL.md; do
+want README.md "rotemmiz/compose-doctor/\\.github/workflows/compose-doctor\\.yml@v$v$"
+
+for file in README.md AGENTS.md CLAUDE.md skills/compose-doctor/SKILL.md docs/POSTS_DRAFTS.md; do
   versions=$(sed -nE 's/.*id\("dev\.composedoctor"\) version "([^"]+)".*/\1/p' "$file" | sort -u)
   if [ "$versions" != "$v" ]; then
     echo "✗ $file — expected all plugin examples to use $v"

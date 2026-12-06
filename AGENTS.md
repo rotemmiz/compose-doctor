@@ -26,7 +26,7 @@ Use it whenever you write, review, or fix Compose code (`@Composable` functions,
      ./gradlew --init-script ./init/compose-doctor.init.gradle.kts composeDoctor
      ```
      This resolves the plugin (`dev.composedoctor`) from the Gradle Plugin Portal. If resolution
-     fails, fall back to applying `plugins { id("dev.composedoctor") version "0.3.0" }` to the
+     fails, fall back to applying `plugins { id("dev.composedoctor") version "1.0.0" }` to the
      target module's `build.gradle.kts` (or a composite `includeBuild` of a compose-doctor checkout
      — see the README) and re-run.
 

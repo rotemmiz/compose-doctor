@@ -5,5 +5,5 @@ plugins {
 
 allprojects {
     group = "dev.composedoctor"
-    version = "0.3.0"
+    version = "1.0.0"
 }

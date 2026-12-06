@@ -16,8 +16,7 @@ All three plan phases are implemented and CI is green:
   tests + smoke-runs the playground; `pr-gate.yml` dogfoods the gate (report-only). Verified green
   end-to-end (the sticky comment posts the current playground score).
 
-**Published:** the plugin is live on the Gradle Plugin Portal as `dev.composedoctor` (current
-version `0.1.0`) — apply with `plugins { id("dev.composedoctor") version "0.1.0" }`. The module
+Apply the published plugin with `plugins { id("dev.composedoctor") version "1.0.0" }`. The module
 applies `com.gradle.plugin-publish` with full metadata; `.github/workflows/release.yml` is the
 manual release (defaults to a credential-free dry run; a real release needs `GRADLE_PUBLISH_KEY`/
 `SECRET` secrets). To cut a new version: `scripts/set-version.sh <x.y.z>` (no `-SNAPSHOT` — the
@@ -78,7 +77,7 @@ branch. Commits and PRs carry no Claude co-authorship.
   The `scoring` and `rulemap` packages live inside this module (no separate Gradle modules, so the
   published jar has no unpublished dependencies).
 - `playground/` — standalone composite build (`includeBuild("..")`) — a deliberately-flawed feed
-  app used to verify detection against the plugin sources (scores ~72/100 NEEDS_WORK).
+  app used to verify detection against the plugin sources (scores 74/100 NEEDS_WORK).
 
 ## Common commands
 

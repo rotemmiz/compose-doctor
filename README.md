@@ -14,7 +14,7 @@ Add the published plugin to a module's `build.gradle.kts`.
 
 ```kotlin
 plugins {
-    id("dev.composedoctor") version "0.3.0"
+    id("dev.composedoctor") version "1.0.0"
 }
 ```
 
@@ -70,7 +70,7 @@ permissions:
 
 jobs:
   health:
-    uses: rotemmiz/compose-doctor/.github/workflows/compose-doctor.yml@main
+    uses: rotemmiz/compose-doctor/.github/workflows/compose-doctor.yml@v1.0.0
     with:
       gradle-args: ":app:composeDoctor"
       report-json: app/build/reports/compose-doctor/score.json
